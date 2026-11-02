@@ -3,12 +3,12 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "youtube-audio-downloader"
+name = "youtube-downloader"
 version = "1.0.0"
-description = "Bulk YouTube audio downloader with resume and skip duplicate support"
+description = "Bulk YouTube downloader with resume and skip duplicate support"
 readme = "README.md"
 requires-python = ">=3.8"
-authors = [{ name = "YouTube Audio Downloader", email = "support@example.com" }]
+authors = [{ name = "YouTube Downloader", email = "abyalaxx@gmail.com" }]
 license = { text = "MIT" }
 keywords = ["youtube", "audio", "download", "mp3"]
 classifiers = [
@@ -23,15 +23,31 @@ classifiers = [
     "Intended Audience :: End Users/Desktop",
     "Topic :: Multimedia :: Sound/Audio",
 ]
+dependencies = [
+    "nuitka[onefile]>=4.3.3",
+    "yt-dlp>=2024.10.22",
+]
 
+[project.scripts]
+youtube-downloader = "youtube_downloader.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/abyalax/CLI-Youtube-Downloader"
+Repository = "https://github.com/abyalax/CLI-Youtube-Downloader.git"
+Issues = "https://github.com/abyalax/CLI-Youtube-Downloader/issues"
+
+[dependency-groups]
 dependencies = [
     "yt-dlp>=2024.1.0",
 ]
+dev = [
+    "ruff>=0.17.3",
+    "nuitka>=2.8",
+]
 
 [tool.hatch.build.targets.wheel]
-packages = ["."]
+packages = ["src/youtube_downloader"]
 
-[project.urls]
-Homepage = "https://github.com/yourusername/youtube-audio-downloader"
-Repository = "https://github.com/yourusername/youtube-audio-downloader.git"
-Issues = "https://github.com/yourusername/youtube-audio-downloader/issues"
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
