@@ -3,10 +3,11 @@ Cover art download module.
 Retrieves cover images from YouTube thumbnails and metadata.
 """
 
+from __future__ import annotations
+
 import urllib.error
 import urllib.request
 from pathlib import Path
-from typing import Optional
 
 
 class CoverArtRetriever:
@@ -75,7 +76,7 @@ class CoverArtRetriever:
 
         return success
 
-    def _get_best_thumbnail(self, video_info: dict) -> Optional[str]:
+    def _get_best_thumbnail(self, video_info: dict) -> str | None:
         """
         Get the best available thumbnail from video info.
 
@@ -108,8 +109,8 @@ class CoverArtRetriever:
                     if isinstance(value, str):
                         return value
 
-        except Exception as e:
-            self._log(f"Error getting thumbnail: {str(e)}")
+        except (KeyError, TypeError) as e:
+            self._log(f"Error getting thumbnail: {e!s}")
 
         return None
 
@@ -150,9 +151,9 @@ class CoverArtRetriever:
         except urllib.error.HTTPError as e:
             self._log(f"HTTP error downloading cover: {e.code}")
         except urllib.error.URLError as e:
-            self._log(f"URL error downloading cover: {str(e)}")
-        except Exception as e:
-            self._log(f"Error downloading cover: {str(e)}")
+            self._log(f"URL error downloading cover: {e!s}")
+        except OSError as e:
+            self._log(f"Error downloading cover: {e!s}")
 
         return False
 
@@ -185,6 +186,6 @@ class CoverArtRetriever:
 
             return True
 
-        except Exception as e:
-            self._log(f"Cover validation error: {str(e)}")
+        except (OSError, RuntimeError) as e:
+            self._log(f"Cover validation error: {e!s}")
             return False

@@ -5,12 +5,12 @@ Supports LRCLIB API, YouTube subtitles, and embedded metadata.
 
 from __future__ import annotations
 
+import json
 import re
 import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
-from typing import Tuple
 
 
 class LyricsRetriever:
@@ -100,8 +100,8 @@ class LyricsRetriever:
                         )
                         return lyrics, is_synced
 
-            except Exception as e:
-                self._log(f"Error retrieving from {source}: {str(e)}")
+            except (urllib.error.URLError, json.JSONDecodeError, OSError) as e:
+                self._log(f"Error retrieving from {source}: {e!s}")
                 continue
 
         self._log("No lyrics found from any source")
@@ -124,7 +124,7 @@ class LyricsRetriever:
         artist: str,
         album: str | None = None,
         duration: float | None = None,
-    ) -> Tuple[str | None, bool]:
+    ) -> tuple[str | None, bool]:
         """
         Retrieve lyrics from LRCLIB API.
 
@@ -172,8 +172,8 @@ class LyricsRetriever:
                 # Try search instead
                 return self._lrclib_search(title, artist, album, duration)
             self._log(f"LRCLIB HTTP error: {e.code}")
-        except Exception as e:
-            self._log(f"LRCLIB request error: {str(e)}")
+        except (urllib.error.URLError, json.JSONDecodeError, OSError) as e:
+            self._log(f"LRCLIB request error: {e!s}")
 
         return None, False
 
@@ -183,7 +183,7 @@ class LyricsRetriever:
         artist: str,
         album: str | None = None,
         duration: float | None = None,
-    ) -> Tuple[str | None, bool]:
+    ) -> tuple[str | None, bool]:
         """Search LRCLIB and find best match.
 
         Returns:
@@ -227,8 +227,8 @@ class LyricsRetriever:
                         elif first.get("plainLyrics"):
                             return self._plain_to_lrc(first["plainLyrics"]), False
 
-        except Exception as e:
-            self._log(f"LRCLIB search error: {str(e)}")
+        except (urllib.error.URLError, json.JSONDecodeError, OSError) as e:
+            self._log(f"LRCLIB search error: {e!s}")
 
         return None, False
 
@@ -237,7 +237,7 @@ class LyricsRetriever:
         lines = plain_lyrics.strip().split("\n")
         return "\n".join(line.strip() for line in lines if line.strip())
 
-    def _get_youtube_subtitles(self, video_info: dict) -> Tuple[str | None, bool]:
+    def _get_youtube_subtitles(self, video_info: dict) -> tuple[str | None, bool]:
         """
         Extract and convert YouTube subtitles to LRC format.
 
@@ -291,8 +291,8 @@ class LyricsRetriever:
                                     if lrc_content:
                                         return lrc_content, True
 
-        except Exception as e:
-            self._log(f"YouTube subtitle error: {str(e)}")
+        except (urllib.error.URLError, OSError) as e:
+            self._log(f"YouTube subtitle error: {e!s}")
 
         return None, False
 
@@ -305,8 +305,8 @@ class LyricsRetriever:
             with urllib.request.urlopen(req, timeout=self.timeout) as response:
                 if response.status == 200:
                     return response.read().decode("utf-8")
-        except Exception as e:
-            self._log(f"Subtitle download error: {str(e)}")
+        except (urllib.error.URLError, OSError) as e:
+            self._log(f"Subtitle download error: {e!s}")
 
         return None
 
@@ -334,7 +334,7 @@ class LyricsRetriever:
                 line = line.strip()
 
                 # Skip WEBVTT header and empty lines
-                if not line or line.startswith("WEBVTT") or line.startswith("NOTE"):
+                if not line or line.startswith(("WEBVTT", "NOTE")):
                     continue
 
                 # Parse timestamp line
@@ -371,8 +371,8 @@ class LyricsRetriever:
 
             return "\n".join(lrc_lines) if lrc_lines else None
 
-        except Exception as e:
-            self._log(f"VTT to LRC conversion error: {str(e)}")
+        except (ValueError, IndexError) as e:
+            self._log(f"VTT to LRC conversion error: {e!s}")
             return None
 
     def _seconds_to_lrc_timestamp(self, seconds: float) -> str:
@@ -381,7 +381,7 @@ class LyricsRetriever:
         secs = seconds % 60
         return f"[{minutes:02d}:{secs:05.2f}]"
 
-    def _get_metadata_lyrics(self, video_info: dict) -> Tuple[str | None, bool]:
+    def _get_metadata_lyrics(self, video_info: dict) -> tuple[str | None, bool]:
         """
         Extract lyrics from embedded metadata.
 
@@ -417,8 +417,8 @@ class LyricsRetriever:
                         self._log("Extracted lyrics from description (last resort)")
                         return extracted_lyrics, False
 
-        except Exception as e:
-            self._log(f"Metadata lyrics extraction error: {str(e)}")
+        except (KeyError, TypeError) as e:
+            self._log(f"Metadata lyrics extraction error: {e!s}")
 
         return None, False
 
@@ -611,6 +611,6 @@ def save_lrc_file(lrc_content: str, output_path: Path) -> bool:
         with open(output_path, "w", encoding="utf-8") as f:
             f.write(lrc_content)
         return True
-    except Exception as e:
+    except OSError as e:
         print(f"Error saving LRC file: {e}")
         return False

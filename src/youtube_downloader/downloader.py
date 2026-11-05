@@ -13,6 +13,13 @@ from pathlib import Path
 
 import yt_dlp
 
+from youtube_downloader.exceptions import (
+    CoverArtError,
+    DownloadError,
+    FFmpegError,
+    LyricsRetrievalError,
+    VideoExtractionError,
+)
 from youtube_downloader.logger import YTDLPLogger
 from youtube_downloader.metadata.cover_art import CoverArtRetriever
 from youtube_downloader.metadata.lyrics import LyricsRetriever, save_lrc_file
@@ -111,7 +118,7 @@ class YouTubeMediaDownloader:
             try:
                 with open(self.log_file, "r", encoding="utf-8") as f:
                     return json.load(f)
-            except Exception as e:
+            except (json.JSONDecodeError, OSError) as e:
                 print(f"Error loading log file: {e}")
                 return {}
         return {}
@@ -121,7 +128,7 @@ class YouTubeMediaDownloader:
         try:
             with open(self.log_file, "w", encoding="utf-8") as f:
                 json.dump(self.downloaded, f, indent=2, ensure_ascii=False)
-        except Exception as e:
+        except OSError as e:
             print(f"Error saving log file: {e}")
 
     def _read_links(self):
@@ -138,7 +145,7 @@ class YouTubeMediaDownloader:
         except FileNotFoundError:
             print(f"File not found: {self.links_file}")
             sys.exit(1)
-        except Exception as e:
+        except OSError as e:
             print(f"Error reading file: {e}")
             sys.exit(1)
 
@@ -194,7 +201,7 @@ class YouTubeMediaDownloader:
                     print(f"Success: {title}")
                 else:
                     failed += 1
-            except Exception as e:
+            except DownloadError as e:
                 print(f"Failed: {str(e)[:100]}")
                 failed += 1
 
@@ -234,7 +241,7 @@ class YouTubeMediaDownloader:
             }
             self._save_log()
             return {"status": "success", "title": title}
-        except Exception as exc:
+        except DownloadError as exc:
             return {"status": "failed", "error": str(exc)}
 
     def _download_media(self, url):
@@ -312,7 +319,7 @@ class YouTubeMediaDownloader:
             with yt_dlp.YoutubeDL(ydl_opts) as ydl:
                 info = ydl.extract_info(url, download=True)
                 if info is None:
-                    raise Exception(
+                    raise VideoExtractionError(
                         "Failed to extract video information (info returned None)"
                     )
 
@@ -323,27 +330,27 @@ class YouTubeMediaDownloader:
 
                 return title
 
-        except Exception as e:
+        except yt_dlp.utils.DownloadError as e:
             import traceback
 
             error_str = str(e)
             tb_str = traceback.format_exc()
 
             if "ffmpeg" in error_str.lower() or "ffprobe" in error_str.lower():
-                raise Exception(
-                    f"FFmpeg tidak ditemukan. "
-                    f"Install FFmpeg atau berikan path.\n"
-                    f"Windows: Download dari https://ffmpeg.org/download.html\n"
-                    f"macOS: brew install ffmpeg\n"
-                    f"Linux: sudo apt-get install ffmpeg"
+                raise FFmpegError(
+                    "FFmpeg tidak ditemukan. "
+                    "Install FFmpeg atau berikan path.\n"
+                    "Windows: Download dari https://ffmpeg.org/download.html\n"
+                    "macOS: brew install ffmpeg\n"
+                    "Linux: sudo apt-get install ffmpeg"
                 )
 
             # Log full traceback for debugging in the original command-line mode.
             # Interactive mode reports a concise error beside its task number.
             if self.show_debug:
-                print(f"\n[DEBUG] Full error traceback:")
+                print("\n[DEBUG] Full error traceback:")
                 print(tb_str)
-            raise Exception(f"yt-dlp error: {error_str}")
+            raise DownloadError(f"yt-dlp error: {error_str}")
 
     def _retrieve_lyrics_and_cover(self, info: dict, title: str):
         """
@@ -441,15 +448,15 @@ class YouTubeMediaDownloader:
                                     "No lyrics found from any source", "lyrics"
                                 )
                             else:
-                                print(f"  No lyrics found from any source")
+                                print("  No lyrics found from any source")
 
-                except Exception as e:
+                except LyricsRetrievalError as e:
                     if self.log_callback:
                         self.log_callback(
-                            f"Lyrics retrieval failed: {str(e)}", "warning"
+                            f"Lyrics retrieval failed: {e!s}", "warning"
                         )
                     else:
-                        print(f"  Lyrics retrieval failed: {str(e)}")
+                        print(f"  Lyrics retrieval failed: {e!s}")
 
             # Retrieve cover art
             if self.enable_cover:
@@ -472,17 +479,17 @@ class YouTubeMediaDownloader:
                         if not success and self.log_callback:
                             self.log_callback("Cover retrieval failed", "cover")
 
-                except Exception as e:
+                except CoverArtError as e:
                     if self.log_callback:
                         self.log_callback(
-                            f"Cover retrieval failed: {str(e)}", "warning"
+                            f"Cover retrieval failed: {e!s}", "warning"
                         )
 
-        except Exception as e:
+        except (LyricsRetrievalError, CoverArtError) as e:
             # Lyrics/cover failures should never break the main download
             if self.log_callback:
                 self.log_callback(
-                    f"Error in lyrics/cover retrieval: {str(e)}", "warning"
+                    f"Error in lyrics/cover retrieval: {e!s}", "warning"
                 )
 
     def _progress_hook(self, d):

@@ -3,6 +3,7 @@ import threading
 from pathlib import Path
 
 from youtube_downloader.downloader import YouTubeMediaDownloader
+from youtube_downloader.exceptions import YouTubeDownloaderError
 from youtube_downloader.interactive.prompts import (
     _is_valid_url,
     _normalise_command,
@@ -103,7 +104,7 @@ class InteractiveDownloadManager:
                     refresh_cover=self.refresh_cover,
                 )
                 result = downloader.download_one()
-            except Exception as exc:
+            except YouTubeDownloaderError as exc:
                 result = {"status": "failed", "error": str(exc)}
 
             with self.lock:
@@ -139,7 +140,7 @@ class InteractiveDownloadManager:
 
         return (
             f"Status: {queued_text}"
-            f"{('task #' + str(active) + ' downloading') if active else 'idle'}; "
+            f"{('downloading task #' + str(active)) if active else 'idle'}; "
             f"completed={completed}, success={succeeded}, skipped={skipped}, failed={failed}"
         )
 
@@ -197,7 +198,7 @@ def interactive_mode(
             except (EOFError, KeyboardInterrupt):
                 print()
                 break
-            except Exception as exc:
+            except OSError as exc:
                 terminal.add(f"Input error: {exc}")
                 continue
 
@@ -251,7 +252,7 @@ def interactive_mode(
                     )
                     continue
                 manager.add(url, default_mode)
-            except Exception as exc:
+            except YouTubeDownloaderError as exc:
                 terminal.add(f"Operation error: {exc}")
     finally:
         manager.close()
@@ -259,101 +260,3 @@ def interactive_mode(
         summary = manager.status_text()
         terminal.stop()
         print(f"Interactive downloader closed. {summary}")
-
-
-    def add(self, url, mode):
-        with self.lock:
-            task_id = self.next_id
-            self.next_id += 1
-        self.jobs.put((task_id, url, mode))
-        self.notify(f"Queued task #{task_id}: {url} [{mode}]")
-
-    def set_output_dir(self, output_dir):
-        path = Path(output_dir).expanduser()
-        path.mkdir(parents=True, exist_ok=True)
-        with self.lock:
-            self.output_dir = path
-        self.notify(f"Output directory changed to: {path.resolve()}")
-
-    def notify(self, message, layer="report"):
-        """Send worker messages to the prompt renderer instead of printing directly."""
-        self.notifications.put((layer, message))
-
-    def _work(self):
-        while True:
-            task = self.jobs.get()
-            if task is None:
-                self.jobs.task_done()
-                return
-
-            task_id, url, mode = task
-            with self.lock:
-                self.active = task_id
-                task_output_dir = self.output_dir
-            self.notify(f"[Task #{task_id}] Started: {url} ({mode})")
-
-            try:
-                downloader = YouTubeMediaDownloader(
-                    links_file=None,
-                    output_dir=task_output_dir,
-                    resume=self.resume,
-                    ffmpeg_path=self.ffmpeg_path,
-                    single_link=url,
-                    download_video=mode in ("video", "video-only"),
-                    video_only=mode == "video-only",
-                    show_debug=False,
-                    show_progress=False,
-                    quiet=False,
-                    log_callback=self.notify,
-                    enable_lyrics=self.enable_lyrics,
-                    enable_cover=self.enable_cover,
-                    lyrics_sources=self.lyrics_sources,
-                    lyrics_language=self.lyrics_language,
-                    refresh_lyrics=self.refresh_lyrics,
-                    refresh_cover=self.refresh_cover,
-                )
-                result = downloader.download_one()
-            except Exception as exc:
-                result = {"status": "failed", "error": str(exc)}
-
-            with self.lock:
-                self.active = None
-                self.completed += 1
-                if result["status"] == "success":
-                    self.succeeded += 1
-                elif result["status"] == "skipped":
-                    self.skipped += 1
-                else:
-                    self.failed += 1
-
-            if result["status"] == "success":
-                self.notify(f"[Task #{task_id}] Success: {result['title']}")
-            elif result["status"] == "skipped":
-                self.notify(
-                    f"[Task #{task_id}] Skipped (already downloaded): {result['title']}"
-                )
-            else:
-                self.notify(f"[Task #{task_id}] Failed: {result['error']}")
-            self.jobs.task_done()
-
-    def status_text(self):
-        with self.lock:
-            active = self.active
-            completed = self.completed
-            succeeded = self.succeeded
-            skipped = self.skipped
-            failed = self.failed
-        return (
-            f"Status: {self.jobs.qsize()} queued, "
-            f"{('task #' + str(active) + ' downloading') if active else 'idle'}; "
-            f"completed={completed}, success={succeeded}, skipped={skipped}"
-        )
-
-    def status(self):
-        print(self.status_text())
-
-    def close(self):
-        self.jobs.join()
-        self.jobs.put(None)
-        self.jobs.join()
-        self.worker.join()
