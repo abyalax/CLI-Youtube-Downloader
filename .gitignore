@@ -3,8 +3,8 @@
 *.pyc
 /__pycache__/*
 
-/active
-/.venv
+/active/*
+/.venv/*
 cli.build/
 cli.dist/
 *-crash-report.xml

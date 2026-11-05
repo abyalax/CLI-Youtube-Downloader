@@ -133,8 +133,12 @@ class InteractiveDownloadManager:
             succeeded = self.succeeded
             skipped = self.skipped
             failed = self.failed
+
+        queued = self.jobs.qsize()
+        queued_text = f"{queued} queued, " if queued > 0 else ""
+
         return (
-            f"Status: {self.jobs.qsize()} queued, "
+            f"Status: {queued_text}"
             f"{('task #' + str(active) + ' downloading') if active else 'idle'}; "
             f"completed={completed}, success={succeeded}, skipped={skipped}, failed={failed}"
         )

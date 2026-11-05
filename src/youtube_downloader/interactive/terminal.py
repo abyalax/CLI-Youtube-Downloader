@@ -95,7 +95,7 @@ class LayeredTerminal:
         body.append("YT-DLP Process")
         body.extend(f"{self.DIM}{line}{self.RESET}" for line in processes)
         body.extend(["" for _ in range(max(0, process_height - len(processes)))])
-        body.append(f"Status: {key[5]}")
+        body.append(f"{key[5]}")
 
         sys.stdout.write("\x1b[H\x1b[2J" + "\n".join(body[:height]))
         cursor_column = min(width, len("URL > ") + len(typed) + 1)
