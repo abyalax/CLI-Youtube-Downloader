@@ -17,28 +17,19 @@ class TestLyricsRetriever(unittest.TestCase):
     def setUp(self):
         """Set up test fixtures."""
         self.retriever = LyricsRetriever(
-            enable_lyrics=True,
-            sources=["lrclib", "youtube", "metadata"],
-            language="en",
-            timeout=10,
+            enable_lyrics=True, sources=["lrclib", "youtube", "metadata"], language="en", timeout=10
         )
 
     def test_normalize_metadata(self):
         """Test metadata normalization."""
         # Test basic normalization
-        self.assertEqual(
-            self.retriever._normalize_metadata("  Test Song  "), "test song"
-        )
+        self.assertEqual(self.retriever._normalize_metadata("  Test Song  "), "test song")
 
         # Test featured artist removal
-        self.assertEqual(
-            self.retriever._normalize_metadata("Song (feat. Artist)"), "song"
-        )
+        self.assertEqual(self.retriever._normalize_metadata("Song (feat. Artist)"), "song")
 
         # Test different featured notation
-        self.assertEqual(
-            self.retriever._normalize_metadata("Song - feat Artist"), "song"
-        )
+        self.assertEqual(self.retriever._normalize_metadata("Song - feat Artist"), "song")
 
     def test_plain_to_lrc(self):
         """Test plain lyrics to LRC conversion (no timestamps added)."""
@@ -57,9 +48,7 @@ class TestLyricsRetriever(unittest.TestCase):
         self.assertEqual(self.retriever._seconds_to_lrc_timestamp(65.5), "[01:05.50]")
 
         # Test 3661.25 seconds
-        self.assertEqual(
-            self.retriever._seconds_to_lrc_timestamp(3661.25), "[61:01.25]"
-        )
+        self.assertEqual(self.retriever._seconds_to_lrc_timestamp(3661.25), "[61:01.25]")
 
     @patch("urllib.request.urlopen")
     def test_get_lrclib_lyrics_success(self, mock_urlopen):
@@ -70,9 +59,7 @@ class TestLyricsRetriever(unittest.TestCase):
         mock_response.read.return_value = b'{"syncedLyrics": "[00:01.00]Test lyrics"}'
         mock_urlopen.return_value.__enter__.return_value = mock_response
 
-        result, is_synced = self.retriever._get_lrclib_lyrics(
-            "Test Song", "Test Artist"
-        )
+        result, is_synced = self.retriever._get_lrclib_lyrics("Test Song", "Test Artist")
 
         self.assertEqual(result, "[00:01.00]Test lyrics")
         self.assertTrue(is_synced)
@@ -82,14 +69,10 @@ class TestLyricsRetriever(unittest.TestCase):
         """Test LRCLIB with plain lyrics only."""
         mock_response = Mock()
         mock_response.status = 200
-        mock_response.read.return_value = (
-            b'{"plainLyrics": "Plain lyrics\\nSecond line"}'
-        )
+        mock_response.read.return_value = b'{"plainLyrics": "Plain lyrics\\nSecond line"}'
         mock_urlopen.return_value.__enter__.return_value = mock_response
 
-        result, is_synced = self.retriever._get_lrclib_lyrics(
-            "Test Song", "Test Artist"
-        )
+        result, is_synced = self.retriever._get_lrclib_lyrics("Test Song", "Test Artist")
 
         self.assertEqual(result, "Plain lyrics\nSecond line")
         self.assertFalse(is_synced)
@@ -101,9 +84,7 @@ class TestLyricsRetriever(unittest.TestCase):
         mock_response.status = 404
         mock_urlopen.side_effect = Exception("HTTP Error 404")
 
-        result, is_synced = self.retriever._get_lrclib_lyrics(
-            "Test Song", "Test Artist"
-        )
+        result, is_synced = self.retriever._get_lrclib_lyrics("Test Song", "Test Artist")
 
         self.assertIsNone(result)
         self.assertFalse(is_synced)
@@ -296,10 +277,7 @@ class TestCoverArtRetriever(unittest.TestCase):
 
     def setUp(self):
         """Set up test fixtures."""
-        self.retriever = CoverArtRetriever(
-            enable_cover=True,
-            timeout=10,
-        )
+        self.retriever = CoverArtRetriever(enable_cover=True, timeout=10)
         self.temp_dir = tempfile.mkdtemp()
 
     def tearDown(self):
@@ -344,15 +322,11 @@ class TestCoverArtRetriever(unittest.TestCase):
         """Test successful image download."""
         mock_response = Mock()
         mock_response.status = 200
-        mock_response.read.return_value = (
-            b"\x89PNG\r\n\x1a\n" + b"\x00" * 1000
-        )  # Valid PNG header + data
+        mock_response.read.return_value = b"\x89PNG\r\n\x1a\n" + b"\x00" * 1000  # Valid PNG header + data
         mock_urlopen.return_value.__enter__.return_value = mock_response
 
         output_path = Path(self.temp_dir) / "test.jpg"
-        result = self.retriever._download_image(
-            "https://example.com/image.jpg", output_path
-        )
+        result = self.retriever._download_image("https://example.com/image.jpg", output_path)
 
         self.assertTrue(result)
         self.assertTrue(output_path.exists())
@@ -366,9 +340,7 @@ class TestCoverArtRetriever(unittest.TestCase):
         mock_urlopen.return_value.__enter__.return_value = mock_response
 
         output_path = Path(self.temp_dir) / "test.jpg"
-        result = self.retriever._download_image(
-            "https://example.com/image.jpg", output_path
-        )
+        result = self.retriever._download_image("https://example.com/image.jpg", output_path)
 
         self.assertFalse(result)
 
@@ -378,9 +350,7 @@ class TestCoverArtRetriever(unittest.TestCase):
         mock_urlopen.side_effect = Exception("HTTP Error 404")
 
         output_path = Path(self.temp_dir) / "test.jpg"
-        result = self.retriever._download_image(
-            "https://example.com/image.jpg", output_path
-        )
+        result = self.retriever._download_image("https://example.com/image.jpg", output_path)
 
         self.assertFalse(result)
 

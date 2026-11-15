@@ -1,4 +1,3 @@
-
 import os
 import queue
 import sys
@@ -73,11 +72,7 @@ class LayeredTerminal:
         cursor_on = key[4]
         input_line = f"URL > {typed}{'|' if cursor_on else ' '}"[:width]
         suggestions = _command_suggestions(typed)
-        suggestion_line = (
-            f"Suggestions: {'  '.join(suggestions)}  [Tab to complete]"
-            if suggestions
-            else ""
-        )
+        suggestion_line = f"Suggestions: {'  '.join(suggestions)}  [Tab to complete]" if suggestions else ""
         report_height = max(3, (height - 5) // 2)
         process_height = max(1, height - report_height - 5)
         reports = self.reports[-report_height:]
@@ -85,9 +80,7 @@ class LayeredTerminal:
 
         body = [
             input_line.ljust(width),
-            f"{self.DIM}{suggestion_line[:width]}{self.RESET}"
-            if suggestion_line
-            else "",
+            f"{self.DIM}{suggestion_line[:width]}{self.RESET}" if suggestion_line else "",
             "Download Report",
         ]
         body.extend(f"{self.DIM}{line}{self.RESET}" for line in reports)
@@ -104,4 +97,3 @@ class LayeredTerminal:
 
     def add(self, message):
         self.reports.append(message)
-

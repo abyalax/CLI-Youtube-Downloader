@@ -13,12 +13,7 @@ from pathlib import Path
 class CoverArtRetriever:
     """Retrieves cover art for downloaded tracks."""
 
-    def __init__(
-        self,
-        enable_cover: bool = True,
-        timeout: int = 10,
-        log_callback=None,
-    ):
+    def __init__(self, enable_cover: bool = True, timeout: int = 10, log_callback=None):
         """
         Initialize cover art retriever.
 
@@ -36,12 +31,7 @@ class CoverArtRetriever:
         if self.log_callback:
             self.log_callback(message, "cover")
 
-    def retrieve_cover(
-        self,
-        video_info: dict,
-        output_path: Path,
-        refresh: bool = False,
-    ) -> bool:
+    def retrieve_cover(self, video_info: dict, output_path: Path, refresh: bool = False) -> bool:
         """
         Retrieve and save cover art.
 
@@ -95,9 +85,7 @@ class CoverArtRetriever:
                 if isinstance(thumbnails, list):
                     # Sort by resolution (width * height)
                     sorted_thumbs = sorted(
-                        thumbnails,
-                        key=lambda x: x.get("width", 0) * x.get("height", 0),
-                        reverse=True,
+                        thumbnails, key=lambda x: x.get("width", 0) * x.get("height", 0), reverse=True
                     )
                     if sorted_thumbs:
                         return sorted_thumbs[0].get("url")

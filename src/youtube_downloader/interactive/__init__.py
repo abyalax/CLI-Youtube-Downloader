@@ -20,5 +20,5 @@ __all__ = [
     "_is_valid_url",
     "_normalise_command",
     "_read_prompt",
-    "interactive_mode"
-    ]
+    "interactive_mode",
+]

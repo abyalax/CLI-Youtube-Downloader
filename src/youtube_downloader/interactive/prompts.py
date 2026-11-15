@@ -1,11 +1,11 @@
-
 import os
 import queue
 import sys
 import time
 from urllib.parse import urlparse
 
-COMMANDS = ["/type", "/directory", "/status", "/help", "/quit", "/exit", "/mode"]
+COMMANDS = ["/type", "/directory", "/status", "/help", "/quit", "/exit", "/mode", "/failed", "/clear-failed"]
+
 
 def _command_suggestions(value):
     """Return visible slash-command suggestions for the current input."""
@@ -17,13 +17,14 @@ def _command_suggestions(value):
         if command in {"/type", "/mode"}:
             return [
                 f"{command} {item}"
-                for item in ("audio", "video", "video-only")
+                for item in ("audio", "video", "video-only", "lyrics-only")
                 if item.startswith(argument.lower())
             ]
         if command == "/directory":
             return [f"{command} .", f"{command} <path>"] if not argument else []
         return []
     return [command for command in COMMANDS if command.startswith(value.lower())]
+
 
 def _common_prefix(values):
     """Find the longest shared prefix for autocomplete candidates."""
@@ -35,6 +36,7 @@ def _common_prefix(values):
             common = common[:-1]
     return common
 
+
 def _autocomplete_command(value):
     """Complete slash commands when Tab is pressed in the URL prompt."""
     if not value.startswith("/"):
@@ -44,12 +46,8 @@ def _autocomplete_command(value):
     if separator:
         command = command.lower()
         if command in {"/type", "/mode"}:
-            values = ["audio", "video", "video-only"]
-            matches = [
-                f"{command} {item}"
-                for item in values
-                if item.startswith(argument.lower())
-            ]
+            values = ["audio", "video", "video-only", "lyrics-only"]
+            matches = [f"{command} {item}" for item in values if item.startswith(argument.lower())]
             if len(matches) == 1:
                 return matches[0] + " "
             return _common_prefix(matches) if matches else value
@@ -65,6 +63,7 @@ def _autocomplete_command(value):
 
     return _common_prefix(matches)
 
+
 def _flush_notifications(manager):
     """Print completed background events only from the foreground prompt thread."""
     while True:
@@ -73,6 +72,7 @@ def _flush_notifications(manager):
             print(f"\n{message}")
         except queue.Empty:
             return
+
 
 def _normalise_command(value):
     """Return (command, argument) while accepting old colon aliases."""
@@ -88,6 +88,7 @@ def _normalise_command(value):
     argument = parts[1].strip() if len(parts) == 2 else ""
     return command, argument
 
+
 def _is_valid_url(value):
     """Reject empty/non-URL input before it reaches yt-dlp."""
     if not isinstance(value, str) or not value.strip():
@@ -95,6 +96,7 @@ def _is_valid_url(value):
 
     parsed = urlparse(value.strip())
     return parsed.scheme in {"http", "https"} and bool(parsed.netloc)
+
 
 def _flush_prompt_notifications(prompt, typed, manager):
     messages = []
@@ -114,6 +116,7 @@ def _flush_prompt_notifications(prompt, typed, manager):
         sys.stdout.write(f"{message}\n")
     sys.stdout.write(prompt + "".join(typed))
     sys.stdout.flush()
+
 
 def _read_prompt(prompt, manager, terminal=None):
     """Read input without allowing worker messages to overwrite it on Windows."""

@@ -1,4 +1,3 @@
-
 class YTDLPLogger:
     """Route yt-dlp's native logger messages into the process layer."""
 
@@ -20,4 +19,3 @@ class YTDLPLogger:
     def error(self, message):
         if message:
             self.callback(f"ERROR: {message}", "process")
-

@@ -12,6 +12,8 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+from youtube_downloader.exceptions import LyricsRetrievalError
+
 
 class LyricsRetriever:
     """Retrieves synchronized and plain lyrics from multiple sources."""
@@ -77,9 +79,7 @@ class LyricsRetriever:
                 self._log(f"Trying lyrics source: {source}")
 
                 if source == "lrclib":
-                    lyrics, is_synced = self._get_lrclib_lyrics(
-                        normalized_title, normalized_artist, album, duration
-                    )
+                    lyrics, is_synced = self._get_lrclib_lyrics(normalized_title, normalized_artist, album, duration)
                     if lyrics:
                         self._log(f"Retrieved lyrics from LRCLIB (synced: {is_synced})")
                         return lyrics, is_synced
@@ -87,17 +87,13 @@ class LyricsRetriever:
                 elif source == "youtube" and video_info:
                     lyrics, is_synced = self._get_youtube_subtitles(video_info)
                     if lyrics:
-                        self._log(
-                            f"Retrieved lyrics from YouTube subtitles (synced: {is_synced})"
-                        )
+                        self._log(f"Retrieved lyrics from YouTube subtitles (synced: {is_synced})")
                         return lyrics, is_synced
 
                 elif source == "metadata" and video_info:
                     lyrics, is_synced = self._get_metadata_lyrics(video_info)
                     if lyrics:
-                        self._log(
-                            f"Retrieved lyrics from metadata (synced: {is_synced})"
-                        )
+                        self._log(f"Retrieved lyrics from metadata (synced: {is_synced})")
                         return lyrics, is_synced
 
             except (urllib.error.URLError, json.JSONDecodeError, OSError) as e:
@@ -119,11 +115,7 @@ class LyricsRetriever:
         return text.lower()
 
     def _get_lrclib_lyrics(
-        self,
-        title: str,
-        artist: str,
-        album: str | None = None,
-        duration: float | None = None,
+        self, title: str, artist: str, album: str | None = None, duration: float | None = None
     ) -> tuple[str | None, bool]:
         """
         Retrieve lyrics from LRCLIB API.
@@ -136,10 +128,7 @@ class LyricsRetriever:
         base_url = "https://lrclib.net/api"
 
         # Try exact match first
-        params = {
-            "track_name": title,
-            "artist_name": artist,
-        }
+        params = {"track_name": title, "artist_name": artist}
         if album:
             params["album_name"] = album
         if duration:
@@ -178,11 +167,7 @@ class LyricsRetriever:
         return None, False
 
     def _lrclib_search(
-        self,
-        title: str,
-        artist: str,
-        album: str | None = None,
-        duration: float | None = None,
+        self, title: str, artist: str, album: str | None = None, duration: float | None = None
     ) -> tuple[str | None, bool]:
         """Search LRCLIB and find best match.
 
@@ -209,16 +194,11 @@ class LyricsRetriever:
                         if duration:
                             for result in results:
                                 result_duration = result.get("duration")
-                                if (
-                                    result_duration
-                                    and abs(result_duration - duration) < 5
-                                ):
+                                if result_duration and abs(result_duration - duration) < 5:
                                     if result.get("syncedLyrics"):
                                         return result["syncedLyrics"], True
                                     elif result.get("plainLyrics"):
-                                        return self._plain_to_lrc(
-                                            result["plainLyrics"]
-                                        ), False
+                                        return self._plain_to_lrc(result["plainLyrics"]), False
 
                         # Fall back to first result
                         first = results[0]
@@ -348,9 +328,7 @@ class LyricsRetriever:
                         millis = int(match.group(4))
 
                         # Convert to LRC format [mm:ss.xx]
-                        total_seconds = (
-                            hours * 3600 + minutes * 60 + seconds + millis / 1000
-                        )
+                        total_seconds = hours * 3600 + minutes * 60 + seconds + millis / 1000
                         lrc_timestamp = self._seconds_to_lrc_timestamp(total_seconds)
                         current_timestamp = lrc_timestamp
                     continue
@@ -360,9 +338,7 @@ class LyricsRetriever:
                     # Remove common subtitle artifacts
                     line = re.sub(r"<[^>]+>", "", line)  # Remove HTML tags
                     line = re.sub(r"\{[^}]+\}", "", line)  # Remove curly brace tags
-                    line = re.sub(
-                        r"\[.*?\]", "", line
-                    )  # Remove bracket tags (except our LRC timestamp)
+                    line = re.sub(r"\[.*?\]", "", line)  # Remove bracket tags (except our LRC timestamp)
                     line = line.strip()
 
                     if line:
@@ -410,9 +386,7 @@ class LyricsRetriever:
             if "description" in video_info:
                 description = video_info["description"]
                 if description and isinstance(description, str):
-                    extracted_lyrics = self._extract_lyrics_from_description(
-                        description
-                    )
+                    extracted_lyrics = self._extract_lyrics_from_description(description)
                     if extracted_lyrics:
                         self._log("Extracted lyrics from description (last resort)")
                         return extracted_lyrics, False
@@ -605,6 +579,9 @@ def save_lrc_file(lrc_content: str, output_path: Path) -> bool:
 
     Returns:
         True if successful, False otherwise
+
+    Raises:
+        LyricsRetrievalError: If file save fails
     """
     try:
         output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -612,5 +589,4 @@ def save_lrc_file(lrc_content: str, output_path: Path) -> bool:
             f.write(lrc_content)
         return True
     except OSError as e:
-        print(f"Error saving LRC file: {e}")
-        return False
+        raise LyricsRetrievalError(f"Error saving LRC file: {e}")

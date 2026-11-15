@@ -10,3 +10,4 @@ cli.dist/
 *-crash-report.xml
 TODO.md
 PRINCIPLE_DESIGN.md
+*.patch

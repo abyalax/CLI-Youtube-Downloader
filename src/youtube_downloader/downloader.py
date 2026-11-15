@@ -35,6 +35,7 @@ class YouTubeMediaDownloader:
         single_link=None,
         download_video=False,
         video_only=False,
+        lyrics_only=False,
         show_debug=True,
         show_progress=True,
         quiet=False,
@@ -57,6 +58,7 @@ class YouTubeMediaDownloader:
             single_link: Download single link instead of file
             download_video: Download video instead of audio (default: False)
             video_only: Download video only without audio (default: False)
+            lyrics_only: Download lyrics only without media (default: False)
             enable_lyrics: Whether to retrieve lyrics (default: True)
             enable_cover: Whether to retrieve cover art (default: True)
             lyrics_sources: List of lyrics source priorities (default: ["lrclib", "youtube", "metadata"])
@@ -73,6 +75,7 @@ class YouTubeMediaDownloader:
         self.ffmpeg_path = ffmpeg_path
         self.download_video = download_video
         self.video_only = video_only
+        self.lyrics_only = lyrics_only
         self.show_debug = show_debug
         self.show_progress = show_progress
         self.quiet = quiet
@@ -92,15 +95,9 @@ class YouTubeMediaDownloader:
 
         # Initialize retrievers
         self.lyrics_retriever = LyricsRetriever(
-            enable_lyrics=enable_lyrics,
-            sources=lyrics_sources,
-            language=lyrics_language,
-            log_callback=log_callback,
+            enable_lyrics=enable_lyrics, sources=lyrics_sources, language=lyrics_language, log_callback=log_callback
         )
-        self.cover_retriever = CoverArtRetriever(
-            enable_cover=enable_cover,
-            log_callback=log_callback,
-        )
+        self.cover_retriever = CoverArtRetriever(enable_cover=enable_cover, log_callback=log_callback)
 
         # Set FFmpeg location if provided
         if ffmpeg_path:
@@ -110,24 +107,36 @@ class YouTubeMediaDownloader:
         # directory and mode. Path.home() keeps this cross-platform.
         self.log_file = Path.home() / ".log" / "download_log.json"
         self.log_file.parent.mkdir(parents=True, exist_ok=True)
-        self.downloaded = self._load_log()
+        self.download_log = self._load_log()
 
     def _load_log(self):
-        """Load previously downloaded URLs from log file"""
+        """Load download log from file (successful and failed)"""
         if self.log_file.exists():
             try:
                 with open(self.log_file, "r", encoding="utf-8") as f:
-                    return json.load(f)
+                    log_data = json.load(f)
+                    # Ensure structure exists
+                    if not isinstance(log_data, dict):
+                        return {"successful": {}, "failed": {}}
+                    # Migrate old format (flat dict) to new format (with successful/failed keys)
+                    if "successful" not in log_data and "failed" not in log_data:
+                        # Old format: treat all as successful
+                        return {"successful": log_data, "failed": {}}
+                    if "successful" not in log_data:
+                        log_data["successful"] = {}
+                    if "failed" not in log_data:
+                        log_data["failed"] = {}
+                    return log_data
             except (json.JSONDecodeError, OSError) as e:
                 print(f"Error loading log file: {e}")
-                return {}
-        return {}
+                return {"successful": {}, "failed": {}}
+        return {"successful": {}, "failed": {}}
 
     def _save_log(self):
         """Save download log to file"""
         try:
             with open(self.log_file, "w", encoding="utf-8") as f:
-                json.dump(self.downloaded, f, indent=2, ensure_ascii=False)
+                json.dump(self.download_log, f, indent=2, ensure_ascii=False)
         except OSError as e:
             print(f"Error saving log file: {e}")
 
@@ -168,7 +177,9 @@ class YouTubeMediaDownloader:
         print(f"Found {len(links)} link(s) to process")
         print(f"Output directory: {self.output_dir.resolve()}")
         print(f"Resume mode: {'ON' if self.resume else 'OFF'}")
-        if self.video_only:
+        if self.lyrics_only:
+            print("Download mode: Lyrics Only")
+        elif self.video_only:
             print("Download mode: Video Only")
         elif self.download_video:
             print("Download mode: Video")
@@ -184,24 +195,33 @@ class YouTubeMediaDownloader:
             print(f"\n[{idx}/{len(links)}] Processing: {url}")
 
             # Check if already downloaded
-            if self.resume and url in self.downloaded:
-                print(f"Already downloaded: {self.downloaded[url]}")
+            if self.resume and url in self.download_log["successful"]:
+                print(f"Already downloaded: {self.download_log['successful'][url]}")
                 skipped += 1
                 continue
 
             try:
                 title = self._download_media(url)
                 if title:
-                    self.downloaded[url] = {
-                        "title": title,
-                        "downloaded_at": datetime.now().isoformat(),
-                    }
+                    self.download_log["successful"][url] = {"title": title, "downloaded_at": datetime.now().isoformat()}
                     self._save_log()
                     successful += 1
                     print(f"Success: {title}")
                 else:
                     failed += 1
             except DownloadError as e:
+                import traceback
+
+                error_str = str(e)
+                tb_str = traceback.format_exc()
+
+                self.download_log["failed"][url] = {
+                    "error": error_str,
+                    "traceback": tb_str,
+                    "failed_at": datetime.now().isoformat(),
+                }
+                self._save_log()
+
                 print(f"Failed: {str(e)[:100]}")
                 failed += 1
 
@@ -221,13 +241,9 @@ class YouTubeMediaDownloader:
         if not url:
             raise ValueError("A single link is required")
 
-        if self.resume and url in self.downloaded:
-            item = self.downloaded[url]
-            title = (
-                item.get("title", "already downloaded")
-                if isinstance(item, dict)
-                else str(item)
-            )
+        if self.resume and url in self.download_log["successful"]:
+            item = self.download_log["successful"][url]
+            title = item.get("title", "already downloaded") if isinstance(item, dict) else str(item)
             return {"status": "skipped", "title": title}
 
         try:
@@ -235,14 +251,52 @@ class YouTubeMediaDownloader:
             if not title:
                 return {"status": "failed", "error": "No title was returned by yt-dlp"}
 
-            self.downloaded[url] = {
-                "title": title,
-                "downloaded_at": datetime.now().isoformat(),
-            }
+            self.download_log["successful"][url] = {"title": title, "downloaded_at": datetime.now().isoformat()}
             self._save_log()
             return {"status": "success", "title": title}
         except DownloadError as exc:
+            import traceback
+
+            error_str = str(exc)
+            tb_str = traceback.format_exc()
+
+            self.download_log["failed"][url] = {
+                "error": error_str,
+                "traceback": tb_str,
+                "failed_at": datetime.now().isoformat(),
+            }
+            self._save_log()
+
             return {"status": "failed", "error": str(exc)}
+
+    def view_failed_downloads(self):
+        """Display list of failed downloads with tracebacks."""
+        failed = self.download_log.get("failed", {})
+
+        if not failed:
+            print("No failed downloads found.")
+            return
+
+        print("\n" + "=" * 60)
+        print("Failed Downloads")
+        print("=" * 60)
+        print(f"Total failed: {len(failed)}")
+        print("=" * 60)
+
+        for idx, (url, failure_info) in enumerate(failed.items(), 1):
+            print(f"\n[{idx}] URL: {url}")
+            print(f"    Failed at: {failure_info.get('failed_at', 'Unknown')}")
+            print(f"    Error: {failure_info.get('error', 'Unknown error')}")
+            print(f"\n    Traceback:")
+            print("    " + "\n    ".join(failure_info.get("traceback", "").split("\n")))
+            print("-" * 60)
+
+    def clear_failed_downloads(self):
+        """Clear all failed downloads from the log."""
+        failed_count = len(self.download_log.get("failed", {}))
+        self.download_log["failed"] = {}
+        self._save_log()
+        print(f"Cleared {failed_count} failed download(s) from log.")
 
     def _download_media(self, url):
         """Download audio or video from single YouTube URL"""
@@ -250,11 +304,7 @@ class YouTubeMediaDownloader:
             # YouTube now requires an external JS runtime plus EJS challenge solver
             # scripts for reliable extraction. We force the working Node-based path
             # and prefer the web_embedded client, which avoids the failing android_vr route.
-            extractor_args = {
-                "youtube": {
-                    "player_client": self.youtube_player_clients,
-                }
-            }
+            extractor_args = {"youtube": {"player_client": self.youtube_player_clients}}
 
             common_opts = {
                 "js_runtimes": self.js_runtimes,
@@ -262,7 +312,18 @@ class YouTubeMediaDownloader:
                 "extractor_args": extractor_args,
             }
 
-            if self.video_only:
+            if self.lyrics_only:
+                # Lyrics-only mode: extract info without downloading media
+                ydl_opts = {
+                    **common_opts,
+                    "quiet": False,
+                    "no_warnings": False,
+                    "socket_timeout": 30,
+                    "no_color": True,
+                    "nocheckcertificate": True,
+                    "skip_download": True,
+                }
+            elif self.video_only:
                 # Download video only (no audio)
                 ydl_opts = {
                     **common_opts,
@@ -295,11 +356,7 @@ class YouTubeMediaDownloader:
                     **common_opts,
                     "format": "bestaudio/best",
                     "postprocessors": [
-                        {
-                            "key": "FFmpegExtractAudio",
-                            "preferredcodec": "mp3",
-                            "preferredquality": "192",
-                        }
+                        {"key": "FFmpegExtractAudio", "preferredcodec": "mp3", "preferredquality": "192"}
                     ],
                     "outtmpl": str(self.output_dir / "%(title)s.%(ext)s"),
                     "quiet": False,
@@ -317,11 +374,9 @@ class YouTubeMediaDownloader:
                 ydl_opts["no_warnings"] = False
                 ydl_opts["logger"] = YTDLPLogger(self.log_callback)
             with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-                info = ydl.extract_info(url, download=True)
+                info = ydl.extract_info(url, download=not self.lyrics_only)
                 if info is None:
-                    raise VideoExtractionError(
-                        "Failed to extract video information (info returned None)"
-                    )
+                    raise VideoExtractionError("Failed to extract video information (info returned None)")
 
                 title = info.get("title", "Unknown")
 
@@ -363,21 +418,27 @@ class YouTubeMediaDownloader:
             # Determine the actual output filename
             # For audio downloads, yt-dlp converts to .mp3
             # For video downloads, it keeps the original format or .mp4
-            if self.download_video or self.video_only:
+            # For lyrics-only mode, we'll use .lrc directly
+            if self.lyrics_only:
+                # Lyrics-only mode: use .lrc as the base filename
+                safe_title = self._get_safe_filename(title, info.get("webpage_url", ""))
+                audio_path = self.output_dir / safe_title  # Will append .lrc later
+            elif self.download_video or self.video_only:
                 # Video mode - use the actual downloaded file
                 # This is a simplification; in practice we'd need to find the actual file
                 audio_ext = "mp4" if self.download_video else info.get("ext", "mp4")
+                safe_title = self._get_safe_filename(title, info.get("webpage_url", ""))
+                audio_filename = f"{safe_title}.{audio_ext}"
+                audio_path = self.output_dir / audio_filename
             else:
                 # Audio mode - always .mp3 after conversion
                 audio_ext = "mp3"
+                safe_title = self._get_safe_filename(title, info.get("webpage_url", ""))
+                audio_filename = f"{safe_title}.{audio_ext}"
+                audio_path = self.output_dir / audio_filename
 
-            # Create safe filename
-            safe_title = self._get_safe_filename(title, info.get("webpage_url", ""))
-            audio_filename = f"{safe_title}.{audio_ext}"
-            audio_path = self.output_dir / audio_filename
-
-            # Only proceed if the audio file exists
-            if not audio_path.exists():
+            # Only proceed if the audio file exists (except in lyrics-only mode)
+            if not self.lyrics_only and not audio_path.exists():
                 # Try to find the actual file (might have different extension)
                 found_file = None
                 for ext in ["mp3", "mp4", "webm", "m4a"]:
@@ -389,10 +450,7 @@ class YouTubeMediaDownloader:
 
                 if not found_file:
                     if self.log_callback:
-                        self.log_callback(
-                            f"Could not find downloaded file for lyrics/cover: {safe_title}",
-                            "warning",
-                        )
+                        self.log_callback(f"Could not find downloaded file for lyrics/cover: {safe_title}", "warning")
                     return
                 else:
                     audio_path = found_file
@@ -405,16 +463,10 @@ class YouTubeMediaDownloader:
                     # Skip if already exists and refresh is disabled
                     if lrc_path.exists() and not self.refresh_lyrics:
                         if self.log_callback:
-                            self.log_callback(
-                                f"Lyrics already exist: {lrc_path.name}", "lyrics"
-                            )
+                            self.log_callback(f"Lyrics already exist: {lrc_path.name}", "lyrics")
                     else:
                         # Extract metadata for lyrics search
-                        artist = (
-                            info.get("artist")
-                            or info.get("channel")
-                            or info.get("uploader", "")
-                        )
+                        artist = info.get("artist") or info.get("channel") or info.get("uploader", "")
                         album = info.get("album")
                         duration = info.get("duration")
 
@@ -422,58 +474,52 @@ class YouTubeMediaDownloader:
                             print(f"  Retrieving lyrics for: {title} by {artist}")
 
                         result = self.lyrics_retriever.retrieve_lyrics(
-                            title=title,
-                            artist=artist,
-                            album=album,
-                            duration=duration,
-                            video_info=info,
+                            title=title, artist=artist, album=album, duration=duration, video_info=info
                         )
 
                         if result:
                             lrc_content, is_synced = result
                             sync_status = "synced" if is_synced else "plain"
-                            if save_lrc_file(lrc_content, lrc_path):
-                                if self.log_callback:
-                                    self.log_callback(
-                                        f"Saved lyrics ({sync_status}): {lrc_path.name}",
-                                        "lyrics",
-                                    )
-                                else:
-                                    print(
-                                        f"  Saved lyrics ({sync_status}): {lrc_path.name}"
-                                    )
+                            try:
+                                if save_lrc_file(lrc_content, lrc_path):
+                                    if self.log_callback:
+                                        self.log_callback(f"Saved lyrics ({sync_status}): {lrc_path.name}", "lyrics")
+                                    else:
+                                        print(f"  Saved lyrics ({sync_status}): {lrc_path.name}")
+                            except LyricsRetrievalError as e:
+                                raise
                         else:
                             if self.log_callback:
-                                self.log_callback(
-                                    "No lyrics found from any source", "lyrics"
-                                )
+                                self.log_callback("No lyrics found from any source", "lyrics")
                             else:
                                 print("  No lyrics found from any source")
 
                 except LyricsRetrievalError as e:
-                    if self.log_callback:
-                        self.log_callback(
-                            f"Lyrics retrieval failed: {e!s}", "warning"
-                        )
-                    else:
-                        print(f"  Lyrics retrieval failed: {e!s}")
+                    import traceback
 
-            # Retrieve cover art
-            if self.enable_cover:
+                    error_str = str(e)
+                    tb_str = traceback.format_exc()
+
+                    if self.log_callback:
+                        self.log_callback(f"Lyrics retrieval failed: {error_str}", "warning")
+                        self.log_callback(f"Raw error log:\n{tb_str}", "warning")
+                    else:
+                        print(f"  Lyrics retrieval failed: {error_str}")
+                        print(f"  Raw error log:")
+                        print(f"  {tb_str}")
+
+            # Retrieve cover art (skip in lyrics-only mode)
+            if self.enable_cover and not self.lyrics_only:
                 try:
                     cover_path = audio_path.with_suffix(".jpg")
 
                     # Skip if already exists and refresh is disabled
                     if cover_path.exists() and not self.refresh_cover:
                         if self.log_callback:
-                            self.log_callback(
-                                f"Cover already exists: {cover_path.name}", "cover"
-                            )
+                            self.log_callback(f"Cover already exists: {cover_path.name}", "cover")
                     else:
                         success = self.cover_retriever.retrieve_cover(
-                            video_info=info,
-                            output_path=cover_path,
-                            refresh=self.refresh_cover,
+                            video_info=info, output_path=cover_path, refresh=self.refresh_cover
                         )
 
                         if not success and self.log_callback:
@@ -481,16 +527,12 @@ class YouTubeMediaDownloader:
 
                 except CoverArtError as e:
                     if self.log_callback:
-                        self.log_callback(
-                            f"Cover retrieval failed: {e!s}", "warning"
-                        )
+                        self.log_callback(f"Cover retrieval failed: {e!s}", "warning")
 
         except (LyricsRetrievalError, CoverArtError) as e:
             # Lyrics/cover failures should never break the main download
             if self.log_callback:
-                self.log_callback(
-                    f"Error in lyrics/cover retrieval: {e!s}", "warning"
-                )
+                self.log_callback(f"Error in lyrics/cover retrieval: {e!s}", "warning")
 
     def _progress_hook(self, d):
         """Handle download progress"""
@@ -504,4 +546,3 @@ class YouTubeMediaDownloader:
                     self.log_callback(f"{percent:.1f}% downloaded", "process")
                 elif self.show_progress:
                     print(f"  {percent:.1f}% downloaded", end="\r")
-

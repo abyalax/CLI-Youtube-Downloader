@@ -1,14 +1,12 @@
+import contextlib
+import io
 import queue
 import threading
 from pathlib import Path
 
 from youtube_downloader.downloader import YouTubeMediaDownloader
 from youtube_downloader.exceptions import YouTubeDownloaderError
-from youtube_downloader.interactive.prompts import (
-    _is_valid_url,
-    _normalise_command,
-    _read_prompt,
-)
+from youtube_downloader.interactive.prompts import _is_valid_url, _normalise_command, _read_prompt
 from youtube_downloader.interactive.terminal import LayeredTerminal
 
 
@@ -45,9 +43,7 @@ class InteractiveDownloadManager:
         self.skipped = 0
         self.failed = 0
         self.notifications = queue.Queue()
-        self.worker = threading.Thread(
-            target=self._work, name="youtube-downloader", daemon=False
-        )
+        self.worker = threading.Thread(target=self._work, name="youtube-downloader", daemon=False)
 
     def start(self):
         self.worker.start()
@@ -92,6 +88,7 @@ class InteractiveDownloadManager:
                     single_link=url,
                     download_video=mode in ("video", "video-only"),
                     video_only=mode == "video-only",
+                    lyrics_only=mode == "lyrics-only",
                     show_debug=False,
                     show_progress=False,
                     quiet=False,
@@ -120,9 +117,7 @@ class InteractiveDownloadManager:
             if result["status"] == "success":
                 self.notify(f"[Task #{task_id}] Success: {result['title']}")
             elif result["status"] == "skipped":
-                self.notify(
-                    f"[Task #{task_id}] Skipped (already downloaded): {result['title']}"
-                )
+                self.notify(f"[Task #{task_id}] Skipped (already downloaded): {result['title']}")
             else:
                 self.notify(f"[Task #{task_id}] Failed: {result['error']}")
             self.jobs.task_done()
@@ -147,13 +142,79 @@ class InteractiveDownloadManager:
     def status(self):
         print(self.status_text())
 
+    def view_failed(self):
+        """View failed downloads and send output to terminal via notifications."""
+        with self.lock:
+            task_output_dir = self.output_dir
+
+        # Create a temporary downloader instance to view failed downloads
+        viewer = YouTubeMediaDownloader(
+            links_file=None,
+            output_dir=task_output_dir,
+            resume=self.resume,
+            ffmpeg_path=self.ffmpeg_path,
+            single_link=None,
+            download_video=False,
+            video_only=False,
+            lyrics_only=False,
+            enable_lyrics=False,
+            enable_cover=False,
+            lyrics_sources=None,
+            lyrics_language="en",
+            refresh_lyrics=False,
+            refresh_cover=False,
+        )
+
+        # Capture the output and send via notifications
+        buffer = io.StringIO()
+        with contextlib.redirect_stdout(buffer):
+            viewer.view_failed_downloads()
+
+        output = buffer.getvalue()
+        for line in output.split("\n"):
+            if line.strip():
+                self.notify(line, "report")
+
+    def clear_failed(self):
+        """Clear failed downloads and send output to terminal via notifications."""
+        with self.lock:
+            task_output_dir = self.output_dir
+
+        # Create a temporary downloader instance to clear failed downloads
+        viewer = YouTubeMediaDownloader(
+            links_file=None,
+            output_dir=task_output_dir,
+            resume=self.resume,
+            ffmpeg_path=self.ffmpeg_path,
+            single_link=None,
+            download_video=False,
+            video_only=False,
+            lyrics_only=False,
+            enable_lyrics=False,
+            enable_cover=False,
+            lyrics_sources=None,
+            lyrics_language="en",
+            refresh_lyrics=False,
+            refresh_cover=False,
+        )
+
+        # Capture the output and send via notifications
+        buffer = io.StringIO()
+        with contextlib.redirect_stdout(buffer):
+            viewer.clear_failed_downloads()
+
+        output = buffer.getvalue()
+        for line in output.split("\n"):
+            if line.strip():
+                self.notify(line, "report")
+
     def close(self):
         self.jobs.join()
         self.jobs.put(None)
         self.jobs.join()
         self.worker.join()
-        
-    
+
+
 def interactive_mode(
     output_dir,
     resume=True,
@@ -184,11 +245,9 @@ def interactive_mode(
 
     terminal.add("YouTube background downloader")
     terminal.add(f"Output directory: {Path(output_dir).resolve()}")
+    terminal.add("Paste a URL and press Enter. Commands use / and Tab provides autocomplete.")
     terminal.add(
-        "Paste a URL and press Enter. Commands use / and Tab provides autocomplete."
-    )
-    terminal.add(
-        f"Default type: {default_mode}. Change it with :type audio, :type video, or :type video-only."
+        f"Default type: {default_mode}. Change it with :type audio, :type video, :type video-only, or :type lyrics-only."
     )
 
     try:
@@ -209,47 +268,49 @@ def interactive_mode(
                 if command:
                     if command in {"/quit", "/exit"}:
                         if argument:
-                            terminal.add(
-                                f"Invalid value for {command}. Usage: {command}"
-                            )
+                            terminal.add(f"Invalid value for {command}. Usage: {command}")
                         else:
                             break
                     elif command == "/status":
-                        terminal.add(
-                            manager.status_text() if not argument else "Usage: /status"
-                        )
+                        terminal.add(manager.status_text() if not argument else "Usage: /status")
+                    elif command == "/failed":
+                        if argument:
+                            terminal.add("Usage: /failed")
+                        else:
+                            manager.view_failed()
+                    elif command == "/clear-failed":
+                        if argument:
+                            terminal.add("Usage: /clear-failed")
+                        else:
+                            manager.clear_failed()
                     elif command in {"/type", "/mode"}:
-                        requested = argument.lower().replace("video only", "video-only")
+                        requested = (
+                            argument.lower().replace("video only", "video-only").replace("lyrics only", "lyrics-only")
+                        )
                         if not requested:
                             terminal.add(f"Current default type: {default_mode}")
-                        elif requested in {"audio", "video", "video-only"}:
+                        elif requested in {"audio", "video", "video-only", "lyrics-only"}:
                             default_mode = requested
                             terminal.add(f"Default type changed to: {default_mode}")
                         else:
                             terminal.add(
-                                "Invalid type. Use: /type audio | /type video | /type video-only"
+                                "Invalid type. Use: /type audio | /type video | /type video-only | /type lyrics-only"
                             )
                     elif command == "/directory":
                         if argument:
                             manager.set_output_dir(argument.strip('"'))
                         else:
-                            terminal.add(
-                                f"Current directory: {Path(manager.output_dir).resolve()}"
-                            )
+                            terminal.add(f"Current directory: {Path(manager.output_dir).resolve()}")
                     elif command == "/help":
                         terminal.add(
-                            "Commands: /type [audio|video|video-only], /directory [path], /status, /help, /quit"
+                            "Commands: /type [audio|video|video-only|lyrics-only], /directory [path], /status, /failed, /clear-failed, /help, /quit"
                         )
                     else:
-                        terminal.add(
-                            f"Unknown command: {command}. Use /help or press Tab for autocomplete."
-                        )
+                        terminal.add(f"Unknown command: {command}. Use /help or press Tab for autocomplete.")
                     continue
 
                 if not _is_valid_url(url):
-                    terminal.add(
-                        "Invalid URL. Paste a complete http:// or https:// video URL."
-                    )
+                    terminal.add("Invalid URL. Paste a complete http:// or https:// video URL.")
                     continue
                 manager.add(url, default_mode)
             except YouTubeDownloaderError as exc:
