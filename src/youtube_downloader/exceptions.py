@@ -41,6 +41,10 @@ class CoverArtError(YouTubeDownloaderError):
     """Raised when cover art retrieval fails."""
 
 
+class MetadataExtractionError(YouTubeDownloaderError):
+    """Raised when metadata extraction or enrichment fails."""
+
+
 class NetworkError(YouTubeDownloaderError):
     """Raised when network operations fail (HTTP, URL errors)."""
 

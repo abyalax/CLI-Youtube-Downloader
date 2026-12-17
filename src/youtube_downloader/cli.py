@@ -65,6 +65,30 @@ def main():
         # Interactive background queue (paste URLs continuously)
         python main.py --interactive
 
+        # All features (metadata, lyrics, cover art) are enabled by default
+        python main.py --link "https://youtu.be/xxxxx"
+
+        # This will:
+        # 1. Download audio file
+        # 2. Extract and enrich metadata
+        # 3. Embed metadata into audio file
+        # 4. Save metadata as JSON
+        # 5. Download lyrics
+        # 6. Download cover art
+
+        # Disable specific features:
+        python main.py --link "https://youtu.be/xxxxx" --no-metadata      # Disable metadata extraction
+        python main.py --link "https://youtu.be/xxxxx" --no-save-metadata  # Disable JSON saving
+        python main.py --link "https://youtu.be/xxxxx" --no-embed-metadata # Disable embedding
+        python main.py --link "https://youtu.be/xxxxx" --no-lyrics         # Disable lyrics
+        python main.py --link "https://youtu.be/xxxxx" --no-cover          # Disable cover art
+
+        # Extract metadata only (no download, no embedding)
+        python main.py --link "https://youtu.be/xxxxx" --metadata-only
+
+        # Use specific metadata providers
+        python main.py --link "https://youtu.be/xxxxx" --metadata-providers youtube musicbrainz discogs
+
         # View failed downloads with error tracebacks
         python main.py --view-failed
 
@@ -115,6 +139,24 @@ def main():
     parser.add_argument("--refresh-lyrics", action="store_true", help="Refresh existing lyrics files")
     parser.add_argument("--refresh-cover", action="store_true", help="Refresh existing cover images")
 
+    # Metadata options
+    parser.add_argument(
+        "--no-metadata", action="store_true", help="Disable metadata extraction and embedding (default: enabled)"
+    )
+    parser.add_argument(
+        "--metadata-providers",
+        nargs="+",
+        choices=["youtube", "musicbrainz", "discogs", "spotify", "lastfm", "wikidata", "acoustid", "audio_properties"],
+        help="Metadata providers to use (default: youtube musicbrainz discogs spotify lastfm wikidata)",
+    )
+    parser.add_argument(
+        "--no-save-metadata", action="store_true", help="Disable saving metadata as JSON file (default: enabled)"
+    )
+    parser.add_argument(
+        "--no-embed-metadata", action="store_true", help="Disable embedding metadata into audio file (default: enabled)"
+    )
+    parser.add_argument("--metadata-only", action="store_true", help="Extract metadata only without downloading media")
+
     args = parser.parse_args()
 
     # Handle view-failed mode
@@ -134,6 +176,11 @@ def main():
             lyrics_language=args.lyrics_language,
             refresh_lyrics=False,
             refresh_cover=False,
+            enable_metadata=False,
+            metadata_providers=None,
+            metadata_api_keys=None,
+            save_metadata_json=False,  # Disabled for view-failed mode
+            embed_metadata=False,
         )
         viewer.view_failed_downloads()
         return
@@ -155,6 +202,11 @@ def main():
             lyrics_language=args.lyrics_language,
             refresh_lyrics=False,
             refresh_cover=False,
+            enable_metadata=False,
+            metadata_providers=None,
+            metadata_api_keys=None,
+            save_metadata_json=False,  # Disabled for clear-failed mode
+            embed_metadata=False,
         )
         viewer.clear_failed_downloads()
         return
@@ -164,13 +216,29 @@ def main():
     enable_cover = args.cover and not args.no_cover
     lyrics_sources = args.lyrics_source if args.lyrics_source else None
 
+    # Handle metadata flags (enabled by default)
+    enable_metadata = not args.no_metadata
+    metadata_providers = args.metadata_providers
+    save_metadata_json = not args.no_save_metadata or args.metadata_only
+    embed_metadata = not args.no_embed_metadata and not args.metadata_only
+
+    # If metadata-only mode, force enable metadata and disable embedding
+    if args.metadata_only:
+        enable_metadata = True
+        save_metadata_json = True
+        embed_metadata = False
+        # In metadata-only mode, we don't download media
+        lyrics_only_mode = True
+    else:
+        lyrics_only_mode = args.lyrics_only
+
     if args.interactive:
         interactive_mode(
             output_dir=args.output,
             resume=not args.no_resume,
             ffmpeg_path=args.ffmpeg_path,
             default_mode="lyrics-only"
-            if args.lyrics_only
+            if lyrics_only_mode
             else ("video-only" if args.video_only else ("video" if args.video else "audio")),
             enable_lyrics=enable_lyrics,
             enable_cover=enable_cover,
@@ -178,6 +246,10 @@ def main():
             lyrics_language=args.lyrics_language,
             refresh_lyrics=args.refresh_lyrics,
             refresh_cover=args.refresh_cover,
+            enable_metadata=enable_metadata,
+            metadata_providers=metadata_providers,
+            save_metadata_json=save_metadata_json,
+            embed_metadata=embed_metadata,
         )
         return
 
@@ -187,7 +259,7 @@ def main():
         args.video = True
 
     # If lyrics-only is used, force enable lyrics
-    if args.lyrics_only:
+    if lyrics_only_mode:
         enable_lyrics = True
 
     # Validate input
@@ -206,7 +278,7 @@ def main():
             resume=not args.no_resume,
             ffmpeg_path=args.ffmpeg_path,
             default_mode="lyrics-only"
-            if args.lyrics_only
+            if lyrics_only_mode
             else ("video-only" if args.video_only else ("video" if args.video else "audio")),
             enable_lyrics=enable_lyrics,
             enable_cover=enable_cover,
@@ -214,6 +286,10 @@ def main():
             lyrics_language=args.lyrics_language,
             refresh_lyrics=args.refresh_lyrics,
             refresh_cover=args.refresh_cover,
+            enable_metadata=enable_metadata,
+            metadata_providers=metadata_providers,
+            save_metadata_json=save_metadata_json,
+            embed_metadata=embed_metadata,
         )
         return
 
@@ -225,13 +301,18 @@ def main():
         single_link=single_link,
         download_video=args.video,
         video_only=args.video_only,
-        lyrics_only=args.lyrics_only,
+        lyrics_only=lyrics_only_mode,
         enable_lyrics=enable_lyrics,
         enable_cover=enable_cover,
         lyrics_sources=lyrics_sources,
         lyrics_language=args.lyrics_language,
         refresh_lyrics=args.refresh_lyrics,
         refresh_cover=args.refresh_cover,
+        enable_metadata=enable_metadata,
+        metadata_providers=metadata_providers,
+        metadata_api_keys=None,  # Could be read from config file in future
+        save_metadata_json=save_metadata_json,
+        embed_metadata=embed_metadata,
     )
 
     downloader.download()

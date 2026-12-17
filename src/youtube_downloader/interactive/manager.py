@@ -24,6 +24,10 @@ class InteractiveDownloadManager:
         lyrics_language="en",
         refresh_lyrics=False,
         refresh_cover=False,
+        enable_metadata=True,
+        metadata_providers=None,
+        save_metadata_json=True,
+        embed_metadata=True,
     ):
         self.output_dir = output_dir
         self.resume = resume
@@ -34,6 +38,11 @@ class InteractiveDownloadManager:
         self.lyrics_language = lyrics_language
         self.refresh_lyrics = refresh_lyrics
         self.refresh_cover = refresh_cover
+        self.enable_metadata = enable_metadata
+        self.metadata_providers = metadata_providers
+        self.save_metadata_json = save_metadata_json
+        self.embed_metadata = embed_metadata
+        self.default_mode = "audio"
         self.jobs = queue.Queue()
         self.lock = threading.Lock()
         self.next_id = 1
@@ -61,6 +70,51 @@ class InteractiveDownloadManager:
         with self.lock:
             self.output_dir = path
         self.notify(f"Output directory changed to: {path.resolve()}")
+
+    def set_metadata_enabled(self, enabled: bool):
+        """Enable or disable metadata extraction."""
+        with self.lock:
+            self.enable_metadata = enabled
+        status = "enabled" if enabled else "disabled"
+        self.notify(f"Metadata extraction {status}")
+
+    def set_embed_enabled(self, enabled: bool):
+        """Enable or disable metadata embedding."""
+        with self.lock:
+            self.embed_metadata = enabled
+        status = "enabled" if enabled else "disabled"
+        self.notify(f"Metadata embedding {status}")
+
+    def set_save_metadata_enabled(self, enabled: bool):
+        """Enable or disable metadata JSON saving."""
+        with self.lock:
+            self.save_metadata_json = enabled
+        status = "enabled" if enabled else "disabled"
+        self.notify(f"Metadata JSON saving {status}")
+
+    def set_metadata_providers(self, providers: list[str] | None):
+        """Set metadata providers to use."""
+        with self.lock:
+            self.metadata_providers = providers
+        if providers:
+            self.notify(f"Metadata providers: {', '.join(providers)}")
+        else:
+            self.notify("Metadata providers: default (all)")
+
+    def get_metadata_status(self) -> str:
+        """Get current metadata settings status."""
+        with self.lock:
+            metadata_status = "enabled" if self.enable_metadata else "disabled"
+            embed_status = "enabled" if self.embed_metadata else "disabled"
+            save_status = "enabled" if self.save_metadata_json else "disabled"
+            providers = self.metadata_providers if self.metadata_providers else "default (all)"
+
+        return (
+            f"Metadata extraction: {metadata_status}\n"
+            f"Metadata embedding: {embed_status}\n"
+            f"Metadata JSON saving: {save_status}\n"
+            f"Metadata providers: {providers}"
+        )
 
     def notify(self, message, layer="report"):
         """Send worker messages to the prompt renderer instead of printing directly."""
@@ -99,6 +153,11 @@ class InteractiveDownloadManager:
                     lyrics_language=self.lyrics_language,
                     refresh_lyrics=self.refresh_lyrics,
                     refresh_cover=self.refresh_cover,
+                    enable_metadata=self.enable_metadata,
+                    metadata_providers=self.metadata_providers,
+                    metadata_api_keys=None,
+                    save_metadata_json=self.save_metadata_json,
+                    embed_metadata=self.embed_metadata,
                 )
                 result = downloader.download_one()
             except YouTubeDownloaderError as exc:
@@ -226,6 +285,10 @@ def interactive_mode(
     lyrics_language="en",
     refresh_lyrics=False,
     refresh_cover=False,
+    enable_metadata=True,
+    metadata_providers=None,
+    save_metadata_json=True,
+    embed_metadata=True,
 ):
     """Run the terminal-agent-style queue."""
     manager = InteractiveDownloadManager(
@@ -238,7 +301,12 @@ def interactive_mode(
         lyrics_language,
         refresh_lyrics,
         refresh_cover,
+        enable_metadata,
+        metadata_providers,
+        save_metadata_json,
+        embed_metadata,
     )
+    manager.default_mode = default_mode
     manager.start()
     terminal = LayeredTerminal(manager)
     terminal.start()
@@ -291,6 +359,7 @@ def interactive_mode(
                             terminal.add(f"Current default type: {default_mode}")
                         elif requested in {"audio", "video", "video-only", "lyrics-only"}:
                             default_mode = requested
+                            manager.default_mode = requested
                             terminal.add(f"Default type changed to: {default_mode}")
                         else:
                             terminal.add(
@@ -303,8 +372,57 @@ def interactive_mode(
                             terminal.add(f"Current directory: {Path(manager.output_dir).resolve()}")
                     elif command == "/help":
                         terminal.add(
-                            "Commands: /type [audio|video|video-only|lyrics-only], /directory [path], /status, /failed, /clear-failed, /help, /quit"
+                            "Commands: /type [audio|video|video-only|lyrics-only], /directory [path], /status, /failed, /clear-failed, /metadata [on|off], /embed [on|off], /save-metadata [on|off], /providers [list], /help, /quit"
                         )
+                    elif command == "/metadata":
+                        if not argument:
+                            terminal.add(f"Metadata extraction: {'enabled' if manager.enable_metadata else 'disabled'}")
+                        elif argument.lower() in {"on", "true", "yes", "1"}:
+                            manager.set_metadata_enabled(True)
+                        elif argument.lower() in {"off", "false", "no", "0"}:
+                            manager.set_metadata_enabled(False)
+                        else:
+                            terminal.add("Usage: /metadata on|off")
+                    elif command == "/embed":
+                        if not argument:
+                            terminal.add(f"Metadata embedding: {'enabled' if manager.embed_metadata else 'disabled'}")
+                        elif argument.lower() in {"on", "true", "yes", "1"}:
+                            manager.set_embed_enabled(True)
+                        elif argument.lower() in {"off", "false", "no", "0"}:
+                            manager.set_embed_enabled(False)
+                        else:
+                            terminal.add("Usage: /embed on|off")
+                    elif command == "/save-metadata":
+                        if not argument:
+                            terminal.add(
+                                f"Metadata JSON saving: {'enabled' if manager.save_metadata_json else 'disabled'}"
+                            )
+                        elif argument.lower() in {"on", "true", "yes", "1"}:
+                            manager.set_save_metadata_enabled(True)
+                        elif argument.lower() in {"off", "false", "no", "0"}:
+                            manager.set_save_metadata_enabled(False)
+                        else:
+                            terminal.add("Usage: /save-metadata on|off")
+                    elif command == "/providers":
+                        if not argument:
+                            terminal.add(manager.get_metadata_status())
+                        else:
+                            # Parse provider list
+                            providers = [p.strip() for p in argument.split()]
+                            valid_providers = [
+                                "youtube",
+                                "musicbrainz",
+                                "discogs",
+                                "spotify",
+                                "lastfm",
+                                "wikidata",
+                                "acoustid",
+                                "audio_properties",
+                            ]
+                            if all(p in valid_providers for p in providers):
+                                manager.set_metadata_providers(providers)
+                            else:
+                                terminal.add(f"Invalid providers. Valid: {', '.join(valid_providers)}")
                     else:
                         terminal.add(f"Unknown command: {command}. Use /help or press Tab for autocomplete.")
                     continue

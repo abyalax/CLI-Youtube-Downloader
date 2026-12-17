@@ -4,7 +4,21 @@ import sys
 import time
 from urllib.parse import urlparse
 
-COMMANDS = ["/type", "/directory", "/status", "/help", "/quit", "/exit", "/mode", "/failed", "/clear-failed"]
+COMMANDS = [
+    "/type",
+    "/directory",
+    "/status",
+    "/help",
+    "/quit",
+    "/exit",
+    "/mode",
+    "/failed",
+    "/clear-failed",
+    "/metadata",
+    "/embed",
+    "/save-metadata",
+    "/providers",
+]
 
 
 def _command_suggestions(value):
@@ -22,6 +36,10 @@ def _command_suggestions(value):
             ]
         if command == "/directory":
             return [f"{command} .", f"{command} <path>"] if not argument else []
+        if command in {"/metadata", "/embed", "/save-metadata"}:
+            return [f"{command} {item}" for item in ("on", "off") if item.startswith(argument.lower())]
+        if command == "/providers":
+            return [f"{command} <providers>"] if not argument else []
         return []
     return [command for command in COMMANDS if command.startswith(value.lower())]
 
@@ -53,6 +71,12 @@ def _autocomplete_command(value):
             return _common_prefix(matches) if matches else value
         if command == "/directory" and not argument:
             return "/directory ."
+        if command in {"/metadata", "/embed", "/save-metadata"}:
+            values = ["on", "off"]
+            matches = [f"{command} {item}" for item in values if item.startswith(argument.lower())]
+            if len(matches) == 1:
+                return matches[0] + " "
+            return _common_prefix(matches) if matches else value
         return value
 
     matches = [command for command in COMMANDS if command.startswith(value.lower())]

@@ -401,7 +401,7 @@ class TestSaveLrcFile(unittest.TestCase):
         self.assertTrue(output_path.exists())
 
         # Verify content
-        with open(output_path, "r", encoding="utf-8") as f:
+        with open(output_path, encoding="utf-8") as f:
             saved_content = f.read()
         self.assertEqual(saved_content, content)
 
@@ -416,7 +416,7 @@ class TestSaveLrcFile(unittest.TestCase):
         self.assertTrue(output_path.exists())
 
         # Verify content with proper encoding
-        with open(output_path, "r", encoding="utf-8") as f:
+        with open(output_path, encoding="utf-8") as f:
             saved_content = f.read()
         self.assertEqual(saved_content, content)
 
