@@ -107,7 +107,6 @@ class AudioPropertiesProvider(MetadataProvider):
         """Extract properties using mutagen library."""
         try:
             from mutagen import File
-            from mutagen.id3 import ID3
 
             audio = File(str(audio_file))
 

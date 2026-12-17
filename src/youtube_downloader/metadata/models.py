@@ -229,10 +229,9 @@ class TrackMetadata:
         """
         if hasattr(self, field_name):
             field = getattr(self, field_name)
-            if isinstance(field, MetadataField):
-                if field.status == FieldStatus.NOT_FOUND:
-                    field.source = source
-                    field.timestamp = datetime.now()
+            if isinstance(field, MetadataField) and field.status == FieldStatus.NOT_FOUND:
+                field.source = source
+                field.timestamp = datetime.now()
 
     def get_field_display(self, field_name: str) -> str:
         """

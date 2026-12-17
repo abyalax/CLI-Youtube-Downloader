@@ -173,8 +173,7 @@ class LayeredTerminal:
             body.append(f"{self.DIM}Default type: {default_type}{self.RESET}")
 
         # Fill report section with reports
-        for _ in range(max(0, report_section_height - len(reports))):
-            body.append("")
+        body.extend(["" for _ in range(max(0, report_section_height - len(reports)))])
         body.extend(f"{self.DIM}{line}{self.RESET}" for line in reports)
 
         # Separator
@@ -198,7 +197,7 @@ class LayeredTerminal:
             # Find process section start (after "YT-DLP Process")
             process_idx = next((i for i, line in enumerate(body) if "YT-DLP Process" in line), -1)
             # Find separator before footer
-            footer_sep_idx = next(
+            next(
                 (
                     i
                     for i, line in enumerate(body)

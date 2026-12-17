@@ -6,6 +6,7 @@ Embeds enriched metadata, lyrics, and cover art into audio files.
 
 from __future__ import annotations
 
+from contextlib import suppress
 from pathlib import Path
 
 from youtube_downloader.metadata.models import FieldStatus, TrackMetadata
@@ -71,7 +72,6 @@ class MetadataEmbedder:
         """Embed metadata into MP3 file using ID3 tags."""
         try:
             from mutagen.id3 import (
-                ID3,
                 TALB,
                 TCOM,
                 TCON,
@@ -92,11 +92,8 @@ class MetadataEmbedder:
             audio = MP3(str(audio_file))
 
             # Add ID3 tag if not present
-            try:
+            with suppress(ID3NoHeaderError, ValueError):
                 audio.add_tags()
-            except (ID3NoHeaderError, ValueError):
-                # Tags already exist
-                pass
 
             tags = audio.tags
 
@@ -271,10 +268,7 @@ class MetadataEmbedder:
             from mutagen.oggvorbis import OggVorbis
 
             # Load audio file based on extension
-            if audio_file.suffix.lower() == ".flac":
-                audio = FLAC(str(audio_file))
-            else:
-                audio = OggVorbis(str(audio_file))
+            audio = FLAC(str(audio_file)) if audio_file.suffix.lower() == ".flac" else OggVorbis(str(audio_file))
 
             # Basic metadata
             if metadata.title.status == FieldStatus.FOUND:

@@ -168,12 +168,12 @@ class DiscogsProvider(MetadataProvider):
             # Label
             labels = release_data.get("labels", [])
             if labels and metadata.record_label.status != FieldStatus.FOUND:
-                label_names = [l.get("name", "") for l in labels]
+                label_names = [label.get("name", "") for label in labels]
                 metadata.update_field("record_label", label_names[0] if label_names else None, self.get_provider_name())
 
             # Catalog number
             if labels:
-                catalog_numbers = [l.get("catalog_number", "") for l in labels if l.get("catalog_number")]
+                catalog_numbers = [label.get("catalog_number", "") for label in labels if label.get("catalog_number")]
                 if catalog_numbers and metadata.catalog_number.status != FieldStatus.FOUND:
                     metadata.update_field("catalog_number", catalog_numbers[0], self.get_provider_name())
 

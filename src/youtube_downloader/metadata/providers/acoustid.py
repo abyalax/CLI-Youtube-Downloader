@@ -77,7 +77,7 @@ class AcoustIDProvider(MetadataProvider):
                 import chromaprint
 
                 # Decode audio and generate fingerprint
-                fp, duration = chromaprint.fingerprint_file(str(audio_file))
+                fp, _duration = chromaprint.fingerprint_file(str(audio_file))
                 return fp
             except ImportError:
                 self._log("chromaprint library not available", "warning")

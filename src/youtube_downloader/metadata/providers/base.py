@@ -93,7 +93,7 @@ class MetadataProvider(ABC):
 
         # Common patterns: "Artist - Track", "Artist: Track", "Artist Track"
         patterns = [
-            r"^(.+?)\s*[-–:]\s*(.+)$",  # Artist - Track
+            r"^(.+?)\s*[-:]\s*(.+)$",  # Artist - Track
             r"^(.+?)\s+(.+)$",  # Artist Track (space separated)
         ]
 

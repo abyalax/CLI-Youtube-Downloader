@@ -419,7 +419,7 @@ class LyricsRetriever:
         lyric_markers = [
             r"lyrics[:\s]*\n",
             r"lyric[:\s]*\n",
-            r"[:：]lyrics?\s*\n",
+            r"[:\uFF1A]lyrics?\s*\n",
             r"[\*\-―]+\s*lyrics?\s*[\*\-―]+\s*\n",
             r"###\s*lyrics?\s*###\s*\n",
             r"―+\s*lyrics?\s*―+\s*\n",
@@ -589,4 +589,4 @@ def save_lrc_file(lrc_content: str, output_path: Path) -> bool:
             f.write(lrc_content)
         return True
     except OSError as e:
-        raise LyricsRetrievalError(f"Error saving LRC file: {e}")
+        raise LyricsRetrievalError(f"Error saving LRC file: {e}") from e

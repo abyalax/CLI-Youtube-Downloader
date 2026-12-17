@@ -60,6 +60,9 @@ dev = [
 [tool.hatch.build.targets.wheel]
 packages = ["src/youtube_downloader"]
 
+[tool.hatch.build.targets.sdist]
+packages = ["src/youtube_downloader"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]

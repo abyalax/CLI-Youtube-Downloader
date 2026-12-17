@@ -456,14 +456,14 @@ class YouTubeMediaDownloader:
                     "Windows: Download dari https://ffmpeg.org/download.html\n"
                     "macOS: brew install ffmpeg\n"
                     "Linux: sudo apt-get install ffmpeg"
-                )
+                ) from None
 
             # Log full traceback for debugging in the original command-line mode.
             # Interactive mode reports a concise error beside its task number.
             if self.show_debug:
                 print("\n[DEBUG] Full error traceback:")
                 print(tb_str)
-            raise DownloadError(f"yt-dlp error: {error_str}")
+            raise DownloadError(f"yt-dlp error: {error_str}") from e
 
     def _retrieve_lyrics_and_cover(self, info: dict, title: str, audio_path: Path) -> tuple[Path | None, Path | None]:
         """
